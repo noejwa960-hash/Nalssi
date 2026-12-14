@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>오늘 하늘</title>
+<style>
+:root{--top:#2f6fc4;--bottom:#7fb2e8;--ink:#fff;--pane:rgba(12,30,60,.28)}
+body.night{--top:#0b1437;--bottom:#34447a}
+body.cloud{--top:#4a5b70;--bottom:#8194a8}
+body.rain{--top:#24364a;--bottom:#4f6b82}
+body.snow{--top:#526a8c;--bottom:#93a9c6}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;color:var(--ink);background:linear-gradient(var(--top),var(--bottom)) fixed;font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;padding:20px}
+main{max-width:460px;margin:0 auto}
+form{display:flex;gap:8px}
+input,button{font:inherit;color:inherit;border:0;border-radius:10px;background:var(--pane);padding:11px 14px}
+input{flex:1;min-width:0}
+input::placeholder{color:rgba(255,255,255,.75)}
+button{cursor:pointer}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#cities{display:flex;gap:6px;overflow-x:auto;padding:10px 0}
+#cities button{white-space:nowrap;padding:6px 12px;font-size:14px}
+#results{display:grid;gap:6px}
+#results button{text-align:left}
+#status{min-height:24px;font-size:14px;margin:4px 0}
+#now{padding:20px 0}
+#temp{font-size:104px;font-weight:200;line-height:1.1;letter-spacing:-4px}
+.head{display:flex;align-items:center;flex-wrap:wrap;gap:16px}
+h1{font-size:28px}
+h2{font-size:15px;margin-bottom:10px}
+section.pane{background:var(--pane);border-radius:16px;padding:16px;margin-bottom:12px}
+#hours{overflow-x:auto}
+.row{display:grid;grid-template-columns:3.5em 2em 1fr 6em;gap:8px;padding:8px 0;align-items:center}
+.row span:last-child{text-align:right}
+.rainp{font-size:13px;opacity:.85}
+dl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+dt{font-size:13px;opacity:.8}
+footer{font-size:12px;opacity:.75;text-align:center}
+a{color:inherit}
+</style>
+</head>
+<body>
+<main>
+  <form id="search">
+    <input id="q" placeholder="지역 이름 (예: 김해 내동, Tokyo)" aria-label="지역 이름">
+    <button>검색</button>
+    <button type="button" id="here">내 위치</button>
+  </form>
+  <div id="cities"></div>
+  <p id="status" role="status"></p>
+  <div id="results"></div>
+  <div id="weather" hidden>
+    <section id="now">
+      <div class="head"><div id="temp"></div><h1 id="place"></h1></div>
+      <p id="desc"></p>
+    </section>
+    <section class="pane"><dl id="details"></dl></section>
+    <section class="pane"><h2>24시간 기온</h2><div id="hours"></div></section>
+    <section class="pane"><h2>7일 예보</h2><div id="days"></div></section>
+  </div>
+  <footer>날씨 데이터: <a href="https://open-meteo.com/">Open-Meteo.com</a><br>지역 검색: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const CITIES = {서울:[37.57,126.98],부산:[35.18,129.08],인천:[37.46,126.71],대구:[35.87,128.60],대전:[36.35,127.38],광주:[35.16,126.85],울산:[35.54,129.31],세종:[36.48,127.29],제주:[33.50,126.53],서귀포:[33.25,126.56],수원:[37.26,127.03],성남:[37.42,127.13],의정부:[37.74,127.03],안양:[37.39,126.96],부천:[37.50,126.77],광명:[37.48,126.86],평택:[36.99,127.11],동두천:[37.90,127.06],안산:[37.32,126.83],고양:[37.66,126.83],과천:[37.43,126.99],구리:[37.59,127.13],남양주:[37.64,127.22],오산:[37.15,127.08],시흥:[37.38,126.80],군포:[37.36,126.94],의왕:[37.34,126.97],하남:[37.54,127.21],용인:[37.24,127.18],파주:[37.76,126.78],이천:[37.27,127.44],안성:[37.01,127.28],김포:[37.62,126.72],화성:[37.20,126.83],경기광주:[37.43,127.26],양주:[37.79,127.05],포천:[37.89,127.20],여주:[37.30,127.64],춘천:[37.88,127.73],원주:[37.34,127.92],강릉:[37.75,128.88],동해:[37.52,129.11],태백:[37.16,128.99],속초:[38.21,128.59],삼척:[37.45,129.17],청주:[36.64,127.49],충주:[36.99,127.93],제천:[37.13,128.19],천안:[36.82,127.11],공주:[36.45,127.12],보령:[36.33,126.61],아산:[36.79,127.00],서산:[36.78,126.45],논산:[36.19,127.10],계룡:[36.27,127.25],당진:[36.89,126.63],전주:[35.82,127.15],군산:[35.97,126.74],익산:[35.95,126.96],정읍:[35.57,126.86],남원:[35.42,127.39],김제:[35.80,126.88],목포:[34.81,126.39],여수:[34.76,127.66],순천:[34.95,127.49],나주:[35.02,126.71],광양:[34.94,127.70],포항:[36.02,129.34],경주:[35.86,129.22],김천:[36.14,128.11],안동:[36.57,128.73],구미:[36.12,128.34],영주:[36.81,128.62],영천:[35.97,128.94],상주:[36.41,128.16],문경:[36.59,128.19],경산:[35.83,128.74],창원:[35.23,128.68],진주:[35.18,128.11],통영:[34.85,128.43],사천:[35.00,128.06],김해:[35.23,128.89],밀양:[35.50,128.75],거제:[34.88,128.62],양산:[35.34,129.04]};
+const BUTTONS = ["서울","부산","인천","대구","대전","광주","울산","수원","창원","김해","제주"];
+
+function weatherInfo(code, day = 1) {
+  if (code === 0) return [day ? "☀️" : "🌙", "맑음", ""];
+  if (code <= 2) return [day ? "🌤️" : "☁️", "구름 조금", ""];
+  if (code === 3) return ["☁️", "흐림", "cloud"];
+  if (code <= 48) return ["🌫️", "안개", "cloud"];
+  if (code <= 67) return ["🌧️", "비", "rain"];
+  if (code <= 77) return ["❄️", "눈", "snow"];
+  if (code <= 82) return ["🌦️", "소나기", "rain"];
+  if (code <= 86) return ["🌨️", "소낙눈", "snow"];
+  return ["⛈️", "천둥번개", "rain"];
+}
+
+async function getJSON(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return res.json();
+}
+
+let latest = 0;
+async function load(lat, lon, name) {
+  const id = ++latest;
+  $("status").textContent = "날씨를 불러오는 중…";
+  try {
+    const d = await getJSON("https://api.open-meteo.com/v1/forecast?" + new URLSearchParams({
+      latitude: lat, longitude: lon, timezone: "auto", wind_speed_unit: "ms",
+      current: "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day",
+      hourly: "temperature_2m,precipitation_probability",
+      daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+    }));
+    if (id !== latest) return;
+    render(d, name);
+    $("status").textContent = "";
+    try { localStorage.setItem("place2", JSON.stringify([lat, lon, name])); } catch {}
+  } catch {
+    if (id === latest) $("status").textContent = "날씨를 못 불러왔어. 인터넷 연결을 확인하고 다시 검색해줘.";
+  }
+}
+
+function render(d, name) {
+  const c = d.current;
+  const [icon, text, theme] = weatherInfo(c.weather_code, c.is_day);
+  document.body.className = theme || (c.is_day ? "" : "night");
+  $("place").textContent = name;
+  $("temp").textContent = Math.round(c.temperature_2m) + "°";
+  $("desc").textContent = `${icon} ${text}, 체감 ${Math.round(c.apparent_temperature)}°`;
+  $("details").innerHTML = [
+    ["습도", c.relative_humidity_2m + "%"],
+    ["바람", c.wind_speed_10m + "m/s"],
+    ["오늘 강수확률", (d.daily.precipitation_probability_max[0] ?? "-") + "%"]
+  ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+  drawHours(d.hourly, c.time);
+  $("days").innerHTML = d.daily.time.map((t, i) => {
+    const [ic] = weatherInfo(d.daily.weather_code[i]);
+    const label = i === 0 ? "오늘" : "일월화수목금토"[new Date(t + "T00:00").getDay()] + "요일";
+    return `<div class="row"><span>${label}</span><span>${ic}</span>
+      <span class="rainp">💧${d.daily.precipitation_probability_max[i] ?? "-"}%</span>
+      <span>${Math.round(d.daily.temperature_2m_min[i])}° / ${Math.round(d.daily.temperature_2m_max[i])}°</span></div>`;
+  }).join("");
+  $("weather").hidden = false;
+}
+
+function drawHours(h, now) {
+  const start = Math.max(0, h.time.findIndex(t => t >= now.slice(0, 13)));
+  const temps = h.temperature_2m.slice(start, start + 24);
+  const min = Math.min(...temps), range = Math.max(...temps) - min || 1;
+  const x = i => 24 + i * 44, y = t => 80 - (t - min) / range * 52;
+  const width = x(temps.length - 1) + 24;
+  $("hours").innerHTML = `<svg width="${width}" height="112" fill="#fff" font-size="12" text-anchor="middle">
+    <polyline fill="none" stroke="#ffd66b" stroke-width="3" points="${temps.map((t, i) => x(i) + "," + y(t)).join(" ")}"/>
+    ${temps.map((t, i) => `<circle cx="${x(i)}" cy="${y(t)}" r="3"/>
+      <text x="${x(i)}" y="${y(t) - 10}">${Math.round(t)}°</text>
+      <text x="${x(i)}" y="106">${Number(h.time[start + i].slice(11, 13))}시</text>`).join("")}
+  </svg>`;
+}
+
+$("search").onsubmit = async e => {
+  e.preventDefault();
+  const q = $("q").value.trim();
+  if (!q) return;
+  const key = [q, q.replace(/(특별시|광역시|시)$/, "")].find(k => Object.hasOwn(CITIES, k));
+  if (key) return load(...CITIES[key], key);
+  $("status").textContent = "지역을 찾는 중…";
+  $("results").replaceChildren();
+  try {
+    const found = /[가-힣]/.test(q) ? await findKorean(q) : await findWorld(q);
+    if (!found.length) { $("status").textContent = "지역을 못 찾았어. '김해 내동'처럼 시 이름을 붙여서 검색해줘."; return; }
+    if (found.length === 1) return load(...found[0]);
+    $("status").textContent = "같은 이름이 여러 곳이야. 하나를 골라줘.";
+    for (const [lat, lon, name, full] of found) {
+      const b = document.createElement("button");
+      b.textContent = full;
+      b.onclick = () => { $("results").replaceChildren(); load(lat, lon, name); };
+      $("results").append(b);
+    }
+  } catch {
+    $("status").textContent = "검색에 실패했어. 잠시 후 다시 해줘.";
+  }
+};
+
+// 한글 검색: OpenStreetMap (동·읍·면 포함)
+async function findKorean(q) {
+  const list = await getJSON("https://nominatim.openstreetmap.org/search?" + new URLSearchParams({
+    q, format: "jsonv2", countrycodes: "kr", "accept-language": "ko", limit: 10
+  }));
+  const areas = list.filter(r => r.category === "place" || r.category === "boundary");
+  const found = new Map();
+  for (const r of areas.length ? areas : list) {
+    const parts = r.display_name.split(", ").filter(x => x !== "대한민국" && !/^\d+$/.test(x));
+    const full = parts.slice(0, 4).reverse().join(" ");
+    found.set(full, [r.lat, r.lon, parts[0], full]);
+  }
+  return [...found.values()];
+}
+
+async function findWorld(q) {
+  const d = await getJSON("https://geocoding-api.open-meteo.com/v1/search?count=1&language=ko&name=" + encodeURIComponent(q));
+  return (d.results || []).map(r => [r.latitude, r.longitude, r.name, r.name]);
+}
+
+$("here").onclick = () => {
+  if (!navigator.geolocation) { $("status").textContent = "이 브라우저는 위치 기능이 없어."; return; }
+  $("status").textContent = "위치 확인 중…";
+  navigator.geolocation.getCurrentPosition(
+    p => load(p.coords.latitude, p.coords.longitude, "내 위치"),
+    () => $("status").textContent = "위치를 못 가져왔어. 위치 권한을 허용하거나 도시를 검색해줘.",
+    { timeout: 10000 }
+  );
+};
+
+for (const name of BUTTONS) {
+  const b = document.createElement("button");
+  b.textContent = name;
+  b.onclick = () => load(...CITIES[name], name);
+  $("cities").append(b);
+}
+
+let saved;
+try { saved = JSON.parse(localStorage.getItem("place2")); } catch {}
+load(...(saved || [...CITIES["서울"], "서울"]));
+</script>
+</body>
+</html>
